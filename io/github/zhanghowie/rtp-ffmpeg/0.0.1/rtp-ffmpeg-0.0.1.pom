@@ -2,10 +2,10 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>io.github.zhanghowie</groupId>
   <artifactId>rtp-ffmpeg</artifactId>
-  <version>1.2.0</version>
+  <version>0.0.1</version>
   <packaging>aar</packaging>
   <name>AndroidRtpCodec</name>
   <description>RTP video packetization, jitter buffering and Android Surface decoding</description>
   <url>https://github.com/ZhangHowie/AndroidRtpCodec</url>
-  <dependencies><dependency><groupId>io.github.zhanghowie</groupId><artifactId>rtp-core</artifactId><version>1.2.0</version><type>aar</type></dependency></dependencies>
+  <dependencies><dependency><groupId>io.github.zhanghowie</groupId><artifactId>rtp-core</artifactId><version>0.0.1</version><type>aar</type></dependency></dependencies>
 </project>
