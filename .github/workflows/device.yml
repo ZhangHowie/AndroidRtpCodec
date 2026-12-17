@@ -2,7 +2,7 @@ name: Android app playback
 on:
   push:
     branches: [main]
-    paths: ['android-test/**', 'VERSION', '.github/workflows/device.yml']
+    paths: ['rtp-miracast/**', 'android-test/**', 'VERSION', '.github/workflows/device.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,7 +19,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle -p android-test assembleDebug assembleDebugAndroidTest
+      - name: Publish the library to a clean Maven directory
+        run: |
+          gradle -p rtp-miracast publishReleasePublicationToStagingRepository
+          grep -q '<artifactId>media3-exoplayer</artifactId>' rtp-miracast/build/repo/io/github/zhanghowie/rtp-miracast/*/*.pom
+          echo "ORG_GRADLE_PROJECT_miracastRepo=$PWD/rtp-miracast/build/repo" >> "$GITHUB_ENV"
+      - name: Check transitive runtime dependencies and build the consumer
+        run: |
+          gradle -p android-test dependencyInsight --dependency media3-exoplayer --configuration debugRuntimeClasspath
+          gradle -p android-test assembleDebug assembleDebugAndroidTest
       - name: Allow emulator acceleration
         run: sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2

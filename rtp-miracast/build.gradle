@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.library' version '8.7.3'
+    id 'maven-publish'
+}
+
+group = 'io.github.zhanghowie'
+version = file('../VERSION').text.trim()
+
+android {
+    namespace 'io.github.zhanghowie.rtpmiracast'
+    compileSdk 35
+    defaultConfig { minSdk 21 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    publishing {
+        singleVariant('release') { withSourcesJar() }
+    }
+}
+
+dependencies {
+    // 对外接口仅使用 Android SDK 和库自身类型。Gradle 自动将实现依赖传递给应用运行时。
+    implementation "io.github.zhanghowie:rtp-core:${project.version}"
+    implementation 'androidx.media3:media3-exoplayer:1.5.1'
+}
+
+publishing {
+    repositories {
+        maven {
+            name = 'staging'
+            url = uri(providers.gradleProperty('publishRepo').getOrElse("${buildDir}/repo"))
+        }
+    }
+    publications {
+        release(MavenPublication) {
+            artifactId = 'rtp-miracast'
+            afterEvaluate { from components.release }
+        }
+    }
+}

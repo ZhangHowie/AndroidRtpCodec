@@ -18,8 +18,8 @@ android {
 }
 dependencies {
     implementation "io.github.zhanghowie:rtp-miracast:$previewVersion"
-    implementation "io.github.zhanghowie:rtp-android:$previewVersion"
-    implementation "io.github.zhanghowie:rtp-ffmpeg:$previewVersion"
+    androidTestImplementation "io.github.zhanghowie:rtp-android:$previewVersion"
+    androidTestImplementation "io.github.zhanghowie:rtp-ffmpeg:$previewVersion"
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     androidTestImplementation 'androidx.test:core:1.6.1'

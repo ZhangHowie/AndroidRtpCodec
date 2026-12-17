@@ -36,7 +36,7 @@ dependencies {
 
 ## Miracast 音视频播放
 
-[MiracastPlayer](rtp-miracast/rtp/MiracastPlayer.java) 接收已完成会话协商的明文 RTP/MP2T。应用负责 Wi-Fi Direct、WFD 发现、RTSP 消息和端口协商。这个模块不处理 HDCP、加密内容、RTCP、UIBC、重传或 RTSP over TCP 的交织帧头。请勿把裸 H.264 RTP、整个 UDP/IP 头或 RTCP 数据传进来。
+[MiracastPlayer](rtp-miracast/src/main/java/rtp/MiracastPlayer.java) 接收已完成会话协商的明文 RTP/MP2T。应用负责 Wi-Fi Direct、WFD 发现、RTSP 消息和端口协商。这个模块不处理 HDCP、加密内容、RTCP、UIBC、重传或 RTSP over TCP 的交织帧头。请勿把裸 H.264 RTP、整个 UDP/IP 头或 RTCP 数据传进来。
 
 ```text
 UDP 端口 / 应用传入 RTP
@@ -83,7 +83,15 @@ player.play(port);
 
 [TsJitterBuffer](rtp-core/rtp/TsJitterBuffer.java) 接受 PT 33 或动态 PT 96–127，逐个检查 TS 同步字节。每个 RTP 载荷必须是 188 字节的整数倍。窗口为 50 ms，队列上限 512 包。延迟还包括解复用、播放器缓冲和设备解码。无数据或未收到 PAT/PMT 时可能持续等待，上层会话应管理超时。重连或切换 SSRC 时需先 stop。
 
-[WfdTracks](rtp-miracast/rtp/WfdTracks.java) 将标准轨道交给 Media3，单独处理 WFD LPCM。对应的本地构建命令为 `rtp-miracast/dependencies.sh`，然后设置 ANDROID_JAR 并执行 `WITH_MIRACAST=1 ./build.sh`。运行时依赖由 Maven POM 声明；单独复制本模块 AAR 不会引入 Media3 和核心库。
+[WfdTracks](rtp-miracast/src/main/java/rtp/WfdTracks.java) 将标准轨道交给 Media3，单独处理 WFD LPCM。
+
+### Media3 依赖和源码构建
+
+使用 Maven 坐标时，应用只需声明 `rtp-miracast`。Gradle 根据发布元数据自动解析 `rtp-core`、`media3-exoplayer` 和相关运行时依赖。请保留 `google()`、`mavenCentral()` 和上方的 GitHub Maven 源。不要关闭传递依赖或使用只下载 AAR 的 `@aar` 写法。单独复制 AAR 到 libs 会丢失依赖元数据。
+
+[库模块的 build.gradle](rtp-miracast/build.gradle) 通过 `implementation` 引入 Media3。应用如要直接调用 Media3 自身的 API，应显式声明所用组件。使用 MiracastPlayer 公共接口不需要这一步。
+
+源码开发使用 JDK 17、Gradle 8.9 和 Android SDK 35。可在 Android Studio 单独打开 `rtp-miracast`。在仓库根目录运行 `gradle -p rtp-miracast publishReleasePublicationToStagingRepository`，可在 `rtp-miracast/build/repo` 检查生成的 AAR、POM、源码包和 Gradle 模块元数据。完整发布脚本 `stage-maven.sh` 使用相同的 Gradle 任务，并从同一批暂存的核心库解析依赖。
 
 ## 裸视频播放器
 

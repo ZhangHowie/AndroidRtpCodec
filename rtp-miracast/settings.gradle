@@ -1,0 +1,16 @@
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        // 发布时使用同一批刚生成的核心库，独立开发时使用已发布的核心库。
+        maven {
+            url = uri(providers.gradleProperty("coreRepo").getOrElse(
+                "https://raw.githubusercontent.com/ZhangHowie/AndroidRtpCodec/maven/"))
+            content { includeModule("io.github.zhanghowie", "rtp-core") }
+        }
+    }
+}
+rootProject.name = "rtp-miracast"

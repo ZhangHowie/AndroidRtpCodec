@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Stage a new fixed version in a checkout of the maven branch.
 set -euo pipefail
-repo=${1:?Usage: stage-maven.sh REPO VERSION}
+repo=${1:?Usage: stage-maven.sh REPO}
 version=$(cat VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
+command -v gradle >/dev/null || { echo "Gradle 8.9 required" >&2; exit 1; }
 for artifact in rtp-core rtp-android rtp-ffmpeg rtp-miracast; do
+  [[ ! -e "$repo/io/github/zhanghowie/$artifact/$version" ]] || { echo "$artifact $version already exists" >&2; exit 1; }
+done
+for artifact in rtp-core rtp-android rtp-ffmpeg; do
 dependency=""
 if [[ $artifact != rtp-core ]]; then
   dependency="<dependencies><dependency><groupId>io.github.zhanghowie</groupId><artifactId>rtp-core</artifactId><version>$version</version><type>aar</type></dependency></dependencies>"
-fi
-if [[ $artifact == rtp-miracast ]]; then
-  dependency="${dependency%</dependencies>}<dependency><groupId>androidx.media3</groupId><artifactId>media3-exoplayer</artifactId><version>1.5.1</version><type>aar</type></dependency></dependencies>"
 fi
 base="$repo/io/github/zhanghowie/$artifact"
 mkdir -p "$base"
@@ -57,6 +58,9 @@ for file in [metadata,*list((base/version).iterdir())]:
         pathlib.Path(str(file)+'.'+alg).write_text(hashlib.new(alg,file.read_bytes()).hexdigest())
 PY
 done
+# 让 Android Gradle Plugin 从 release 变体生成 AAR、源码、POM 和 Gradle 元数据。
+repo=$(cd "$repo" && pwd)
+gradle -p rtp-miracast -PcoreRepo="$repo" -PpublishRepo="$repo" publishReleasePublicationToStagingRepository
 mkdir -p "$repo/sources"
 cp build/native/arm64-v8a/ffmpeg.tar.xz "$repo/sources/ffmpeg-7.1.3.tar.xz"
 cp rtp-ffmpeg/{COPYING.LGPLv2.1,NOTICE,build-native.sh,decoder.c} "$repo/sources/"

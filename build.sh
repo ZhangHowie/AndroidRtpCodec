@@ -17,17 +17,12 @@ mv "$classes/manifest" "$classes/META-INF/MANIFEST.MF"
 (cd "$classes" && zip -q -r tool.jar META-INF rtp RtpTool.class)
 mv "$classes/tool.jar" build/rtp-tool.jar
 core=$classes
-for module in rtp-core rtp-android rtp-ffmpeg rtp-miracast; do
+for module in rtp-core rtp-android rtp-ffmpeg; do
   if [[ $module != rtp-core ]]; then
     [[ -n ${ANDROID_JAR:-} ]] || continue
     if [[ $module == rtp-ffmpeg && ${WITH_FFMPEG:-0} != 1 ]]; then continue; fi
     classes=$(mktemp -d build/classes.XXXXXX)
-    deps="$core:$ANDROID_JAR"
-    if [[ $module == rtp-miracast ]]; then
-      [[ ${WITH_MIRACAST:-0} == 1 ]] || continue
-      for jar in common datasource decoder extractor exoplayer guava; do deps="$deps:build/m3/$jar.jar"; done
-    fi
-    compile -cp "$deps" "$module"/rtp/*.java
+    compile -cp "$core:$ANDROID_JAR" "$module"/rtp/*.java
   fi
   aar=$(mktemp -d build/aar.XXXXXX)
   (cd "$classes" && zip -q -r classes.jar rtp)
@@ -46,3 +41,8 @@ for module in rtp-core rtp-android rtp-ffmpeg rtp-miracast; do
   (cd "$aar" && zip -q -r "$module.aar" .)
   mv "$aar/$module.aar" build/
 done
+
+if [[ ${WITH_MIRACAST:-0} == 1 ]]; then
+  gradle -p rtp-miracast assembleRelease
+  cp rtp-miracast/build/outputs/aar/rtp-miracast-release.aar build/rtp-miracast.aar
+fi

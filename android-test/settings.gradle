@@ -1,6 +1,15 @@
 pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
 dependencyResolutionManagement {
     repositories {
+        // CI 验证刚发布的本地 Maven 产物，禁止回退到远端旧版本。
+        if (providers.gradleProperty("miracastRepo").isPresent()) {
+            exclusiveContent {
+                forRepository {
+                    maven { url = uri(providers.gradleProperty("miracastRepo").get()) }
+                }
+                filter { includeModule("io.github.zhanghowie", "rtp-miracast") }
+            }
+        }
         google()
         mavenCentral()
         maven {

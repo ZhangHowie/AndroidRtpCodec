@@ -3,3 +3,7 @@
 /android-test/build/
 /android-test/local.properties
 /android-test/.idea/
+/rtp-miracast/.gradle/
+/rtp-miracast/build/
+/rtp-miracast/local.properties
+/rtp-miracast/.idea/
