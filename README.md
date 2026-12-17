@@ -1,233 +1,129 @@
 # AndroidRtpCodec
 
-Java 8 视频 RTP 库和单帧命令行工具，附 Android API 21+ Surface 解码适配器。发送端输入已压缩的帧，输出带 RTP 头的字节数组。网络传输、会话协商和视频压缩由调用方负责。
+**0.0.1 · 开发预览版**。面向 Android 的视频 RTP 封装、重排、解封装与播放库。输入为已编码的视频帧或 RTP 数据报。支持 H.264、H.265 和部分 MJPEG 码流。接口与行为仍可能变更。
 
-## Android AAR 接入
+[播放器](#播放器) · [封装与解封装](#封装与解封装) · [解码接口](#解码接口) · [Android-App-验收](#android-app-验收)
 
-最低 API 21。公开 Maven 目录托管于本仓库的 [maven 分支](https://github.com/ZhangHowie/AndroidRtpCodec/tree/maven)，无需令牌。在 `settings.gradle.kts` 的现有仓库列表中添加以下 Maven 源。
+## 模块与版本
+
+三个 AAR 共用 [VERSION](VERSION) 中的版本号。已撤下此前的预览包，升级时请移除旧坐标和本地重复的 JAR、AAR。库最低 API 21，测试 App 最低 API 26。
+
+| 模块 | 职责 | 依赖 |
+| --- | --- | --- |
+| rtp-core | RTP 包解析、自动识别、封装、重排、解封装、统一解码接口 | 无 |
+| rtp-android | 播放线程、UDP 收包、系统解码、故障回退 | rtp-core |
+| rtp-ffmpeg | FFmpeg JNI 软件解码、Surface 渲染与像素输出 | rtp-core |
+
+在 `settings.gradle.kts` 的 `dependencyResolutionManagement.repositories` 中加入公开 Maven 源。
 
 ```kotlin
-dependencyResolutionManagement {
-    repositories {
-        google()
-        mavenCentral()
-        maven {
-            url = uri("https://raw.githubusercontent.com/ZhangHowie/AndroidRtpCodec/maven/")
-            content { includeGroup("io.github.zhanghowie") }
-        }
-    }
+maven {
+    url = uri("https://raw.githubusercontent.com/ZhangHowie/AndroidRtpCodec/maven/")
+    content { includeGroup("io.github.zhanghowie") }
 }
 ```
 
-在应用模块 `build.gradle.kts` 中按需选择。升级时删除旧的 `android-rtp-codec:1.0.0` 和本地旧 JAR/AAR，避免重复类。
+应用模块的 `build.gradle.kts` 按功能选择依赖。使用播放器需要 rtp-android，调用 FFmpeg 时再加入 rtp-ffmpeg。只做 RTP 处理可单独使用 `io.github.zhanghowie:rtp-core:0.0.1`。
 
 ```kotlin
 dependencies {
-    implementation("io.github.zhanghowie:rtp-android:1.2.0")
-    implementation("io.github.zhanghowie:rtp-ffmpeg:1.2.0")
+    implementation("io.github.zhanghowie:rtp-android:0.0.1")
+    implementation("io.github.zhanghowie:rtp-ffmpeg:0.0.1")
 }
 ```
 
-| AAR | 用途 | 依赖 |
-| --- | --- | --- |
-| rtp-core | Rtp.Sender、Rtp.Receiver、VideoDecoder 接口 | 无 |
-| rtp-android | SurfaceDecoder、FallbackDecoder | rtp-core |
-| rtp-ffmpeg | FfmpegDecoder、FFmpeg 7.1.3 JNI | rtp-core |
+## 播放器
 
-只处理 RTP 时单独引入 `io.github.zhanghowie:rtp-core:1.2.0`。仅使用系统解码或仅使用软件解码时保留对应的一行即可。两个解码模块各自通过 POM 引入核心。手动下载 AAR 时需同时放入核心。旧版 1.0.0 仍可用。
+所有 Java 接口在 `rtp` 包中。每个 `RtpPlayer` 同时处理一路视频。使用 Android 网络接口需要在 Manifest 声明 `android.permission.INTERNET`。
 
-## 自动播放（推荐，1.2.0）
+| 接口 | 参数与行为 |
+| --- | --- |
+| `RtpPlayer(surface, width, height, listener)` | 使用系统解码。surface 由应用持有，宽高是视频像素尺寸。播放器自动识别编码。 |
+| `RtpPlayer(factory, listener)` | 识别后调用 `factory.create(codec)` 创建解码器。适合软件解码、像素回调或自定义回退。 |
+| `play(port)` / `play(port, sdp)` | 异步监听本机 UDP 端口 1–65535。可传视频 SDP 文本。端口冲突通过 onError 报告。 |
+| `play()` / `play(sdp)` | 启动应用推包模式。已有网络层时使用，可选传入 SDP。重复启动前先 stop。 |
+| `offer(packet)` | 推入一份完整 RTP 数据报。true 表示已复制并入队。队列满、未启动、UDP 模式或输入为空引用、超长时返回 false。格式在播放线程检查。 |
+| `isPlaying()` | 是否存在尚未进入停止流程的播放会话。不能据此判断是否已经出图。 |
+| `stop()` | 停止收包并释放解码器。外部线程调用会等待播放线程退出。停止后可重新 play。 |
+| `close()` | 等同于 stop。应用负责释放自己创建的 Surface。 |
 
-Java 示例使用 `import rtp.*;`。只用系统解码时引入 rtp-android 即可。使用有效的 Surface 和视频尺寸创建播放器，以下两种输入方式任选其一。
+在 `surfaceCreated` 后启动，在 `surfaceDestroyed` 前停止。应用退到后台时也应停止不再需要的会话。可参考 [PlayerActivity](android-test/src/main/java/test/rtp/PlayerActivity.java)。
 
 ```java
 RtpPlayer.Listener listener = new RtpPlayer.Listener() {
     @Override public void onInfo(RtpPlayer.Info event, String detail) {
-        android.util.Log.i("Player", event + " " + detail);
+        android.util.Log.i("RTP", event + " " + detail);
     }
     @Override public void onError(Exception error) {
-        android.util.Log.e("Player", "播放异常", error);
+        android.util.Log.e("RTP", "播放异常", error);
     }
 };
-RtpPlayer player = new RtpPlayer(surface, 1920, 1080, listener);
-player.play(5004);  // 监听本地 UDP 端口，需要 android.permission.INTERNET
-// 有视频 SDP 时改用 player.play(5004, sdp)
+RtpPlayer player = new RtpPlayer(surface, videoWidth, videoHeight, listener);
+player.play(5004);
 ```
 
-已有网络层时改用推包模式。
+### 回调
 
-```java
-player.play(); // 或 player.play(sdp)
-boolean accepted = player.offer(packet); // 每个完整 RTP 数据报调用一次，无需传入编码
-```
+回调运行在播放线程。使用 View.post 更新界面，避免在回调里同步等待主线程。应用推包模式的队列上限为 256 包。两种模式均使用 50 ms 固定抖动缓冲。
 
-在 Surface 销毁之前调用 `player.stop()`。也可调用 `close()`。可在停止后重新 play。每次播放使用新会话，固定 50 ms 抖动缓冲。推包队列最多 256 包，队列满、输入不合法、UDP 模式或已停止时 offer 返回 false。播放器不释放外部 Surface。stop 在外部线程调用时等待播放线程退出，回调中不要阻塞或同步等待 UI 线程。
+| 回调或事件 | 含义 |
+| --- | --- |
+| `onInfo(STARTED, detail)` | 输入已就绪，detail 为 push 或 UDP 端口信息。 |
+| `DETECTED` | 识别到 H264、H265 或 MJPEG，尚未保证解码器初始化成功。 |
+| `FIRST_SUBMITTED` | 首次向解码器提交帧，detail 为相对时间戳，单位微秒。实际显示应在 Surface 上验证。 |
+| `LOSS` | 累计推断缺包数 lost 或丢帧数 droppedFrames 有变化。 |
+| `STOPPED` | 会话已退出，正常停止和异常终止都会触发。 |
+| `onError(Exception)` | 畸形 RTP 头、不同 PT 或 SSRC 通常跳过该包继续。端口绑定失败、识别超时、未处理的解码异常会结束会话。 |
 
-- 回调在播放线程执行。STARTED 表示输入就绪，DETECTED 返回编码名称，FIRST_SUBMITTED 表示首次向解码器提交帧，不保证已显示。LOSS 报告累计丢包和丢帧，STOPPED 表示停止。UI 更新请切换到主线程。
-- 畸形包或不同 SSRC/PT 会回调 onError 并跳过。端口绑定失败、识别超时、解码异常会回调 onError 并停止。单次会话只接收一路视频，切换流请先停止。请在网络层过滤音频、RTCP 和其他流。
-- 仅用 FFmpeg 时引入两个模块，构造方式改为 `new RtpPlayer(c -> new FfmpegDecoder(c, surface), listener)`，无需宽高。系统优先、故障转软件时使用 `new RtpPlayer(c -> new FallbackDecoder(c, width, height, surface, error -> new FfmpegDecoder(c, surface)), listener)`。切换后应用应请求新关键帧。
+## 封装与解封装
 
-## 自动封装与解封装
+`AutoRtp.Sender` 与 `AutoRtp.Receiver` 都有状态。每路流各创建一次，单线程复用，切换流或编码时重新创建。
 
-```java
-AutoRtp.Sender tx = new AutoRtp.Sender();
-List<byte[]> packets = tx.encode(accessUnit, timestamp90k);
-String mapping = tx.rtpmap(); // 首次成功后可通过信令发给接收端
+| 发送接口 | 含义 |
+| --- | --- |
+| `new AutoRtp.Sender()` | 随机 SSRC 和初始序号，默认单个 RTP 包上限 1200 字节。 |
+| `new AutoRtp.Sender(ssrc, seq, mtu)` | 自定义流标识、起始序号和包长上限。包长包含 RTP 头，不含 UDP/IP 头。 |
+| `encode(accessUnit, timestamp90k)` | 输入一帧已压缩数据，输出按序排列的 `List<byte[]>`。每项对应一个 UDP 载荷。时间戳取 90 kHz 时钟低 32 位，可用 `(int)(ptsUs * 9L / 100L)`。 |
+| `codec()` / `rtpmap()` | 前者在识别前返回 null。后者在首次成功封装后生成一行 SDP 映射，提前调用会抛异常。 |
+| `AutoRtp.detect(frame)` | 检查原始压缩帧，识别证据不足时返回 null。 |
 
-AutoRtp.Receiver rx = new AutoRtp.Receiver(); // 或 new AutoRtp.Receiver(sdp, 50)
-List<Rtp.Frame> ready = rx.offer(packet, android.os.SystemClock.elapsedRealtime());
-// 网络空闲时每约 5 ms 轮询，也要处理返回的完整帧
-List<Rtp.Frame> pending = rx.poll(android.os.SystemClock.elapsedRealtime());
-```
+| 接收接口 | 含义 |
+| --- | --- |
+| `new AutoRtp.Receiver()` | 自动识别 PT、SSRC 和编码，默认等待 50 ms。 |
+| `new AutoRtp.Receiver(sdp, delayMs)` | 传入 SDP 文本或 null，指定非负抖动等待毫秒数。 |
+| `offer(packet, nowMs)` | 输入一个 RTP 包，返回本次可释放的零至多帧。时间使用 `SystemClock.elapsedRealtime()`。 |
+| `poll(nowMs)` | 无数据时也应约每 5 ms 调用，处理返回的全部帧。RtpPlayer 已自动执行。 |
+| `codec()`、`lost()`、`droppedFrames()` | 读取识别结果、累计推断缺包数和累计丢弃帧数。 |
+| `Rtp.Frame.bytes` | 解封装后的 Annex B 访问单元或完整 JPEG。 |
+| `Rtp.Frame.timestamp`、`ptsUs` | RTP 原始时间戳与相对首个输出帧的微秒时间。 |
 
-每路流复用各自的 tx、rx。发送端首帧需含 Annex B SPS/VPS 或完整 JPEG，无法识别则抛异常，可等参数集到达后重试。发送默认 PT 分别为 96、98、26，使用随机 SSRC 和初始序号。接收端优先使用视频 SDP 的 a=rtpmap，其次识别静态 PT 26 或检查参数集与 JPEG 头。动态 PT 没有固定编码含义。无 SDP 时的探测属于启发式，无法保证识别任意切片。等待期间最多缓存 128 个包或 1 MiB，识别后只回放同时间戳的缓存包。收到未识别数据后 3 秒仍无结果时抛出 IllegalStateException。无包时不计识别超时。SDP 只映射编码，不注入 fmtp 参数集，解码仍需带内参数集和关键帧。
+### 识别条件和限制
 
-以下为需要自行控制编码、解码器或重排参数时使用的底层接口。
+- H.264/H.265 建议首帧携带 Annex B 参数集和关键帧。自动发送端依赖 SPS 或 VPS，无法识别时抛出异常。JPEG 需提供完整图片。发送 PT 默认依次为 96、98、26。
+- 接收端优先使用 SDP 的 `a=rtpmap`，随后检查静态 PT 26、参数集、部分聚合或分片头及 JPEG 头。动态 PT 没有固定编码含义。仅收到普通切片时可能无法识别。SDP 不会注入 fmtp 中的参数集。
+- 识别前最多缓存 128 包或 1 MiB。识别后仅回放相同时间戳的缓存包。收到未知编码数据后约 3 秒仍无法识别会抛异常。未收到任何数据时不会触发此超时。
+- 自动接收端重排上限为 256 包，单帧上限为 4 MiB。缺口跨帧时可能额外丢弃下一帧。需要自定义上限时使用 `Rtp.Receiver(codec, pt, ssrc, delayMs, capacity, maxFrameBytes)`。手动发送接口为 `Rtp.Sender(codec, pt, ssrc, initialSeq, maxPacketBytes)`。
+- H.264 支持单 NAL、STAP-A 接收、FU-A。H.265 支持单 NAL、AP 接收、FU，不支持 DONL。MJPEG 限 RFC 2435 类型 0/1，发送要求标准 Huffman 表、基线 4:2:2 或 4:2:0，宽高为 8 的倍数且各不超过 2048。不支持渐进 JPEG、重启标记或量化表缓存。
+- 网络层应分离音频、RTCP 和不同视频源。库未实现 RTSP 会话协商、SRTP、重传、音画同步或自适应抖动延迟。
 
-## 解码接口（Java）
+## 解码接口
 
-使用 `import rtp.*;`。每路流在工作线程创建一次解码器，使用同一个实例处理后续帧。完整的 [Playback.java](examples/Playback.java) 展示网络事件、超时轮询、解码和资源释放。示例中的自动回退需要同时引入两个解码模块。
+`VideoDecoder` 由播放线程使用。直接调用时在同一工作线程执行 `submit(frame)`、`drain()` 和 `close()`。submit 返回 false 表示暂时无法接收，请先 drain 再重试同一帧。drain 取出已有输出。close 释放资源。
 
-```java
-Rtp.Codec codec = Rtp.Codec.H264; // H265 或 MJPEG
-Playback playback = Playback.automatic(codec, 96, ssrc, width, height, surface,
-    () -> requestKeyFrame()); // 应用通过自己的信令通知发送端
-// 每收到一个完整的 RTP 数据报
-playback.receive(packet);
-// 无数据时由同一个线程约每 5 ms 调用
-playback.receive(null);
-// 停止播放时在 finally 中执行
-playback.close();
-```
+| 实现 | 用途 |
+| --- | --- |
+| `SurfaceDecoder(codec, width, height, surface)` | H.264/H.265 使用系统 MediaCodec，具体软硬件实现由设备决定。MJPEG 使用 BitmapFactory 与 Canvas。 |
+| `FfmpegDecoder(codec, surface)` | FFmpeg 软件解码并直接渲染，宽高来自码流。可用 `new RtpPlayer(c -> new FfmpegDecoder(c, surface), listener)`。 |
+| `FfmpegDecoder(codec, format, output)` | 同步调用 `onFrame(pixels, width, height, ptsUs)`，输出紧密排列的 YUV420P、NV12 或 RGBA。不要在回调中重入解码器。 |
+| `FfmpegDecoder.finish()` | 有限流结束时输出延迟帧，之后不再提交数据。 |
+| `FallbackDecoder(codec, width, height, surface, factory)` | 系统初始化失败或运行中抛出 IllegalStateException 时切换一次。factory 根据异常创建替代解码器，isFallback() 返回是否已切换。运行中失败的帧会丢弃，应用需请求带参数集的新关键帧。无法检测静默黑屏。 |
 
-也可直接使用统一的 VideoDecoder 接口。按需选择以下一种构造方式，配合下文的 UDP 循环使用。
+FFmpeg 7.1.3 以 LGPL 2.1+ 动态链接，包含 arm64-v8a、armeabi-v7a、x86_64。软件解码限制为 4096 × 2304 的像素总数。分发时请保留许可和[对应源码](https://github.com/ZhangHowie/AndroidRtpCodec/tree/maven/sources)。可用 [构建脚本](rtp-ffmpeg/build-native.sh) 重新编译并替换动态库，注意应用内同名库冲突。
 
-```java
-// 系统解码。MediaCodec 具体选择硬件还是软件由设备决定，MJPEG 使用 BitmapFactory
-VideoDecoder system = new SurfaceDecoder(codec, width, height, surface);
-// FFmpeg 软件解码，直接写到 Surface。不要与其他解码器同时使用同一 Surface
-VideoDecoder software = new FfmpegDecoder(codec, surface);
-```
+## Android App 验收
 
-FallbackDecoder 在系统初始化失败或运行中抛出 IllegalStateException 时释放系统解码器并调用软件工厂一次。运行中出错的帧会被丢弃，建议暂停向解码器送帧直到收到带参数集的关键帧。切换不处理静默黑屏。Surface 失效时应重建播放链路。
+以 [android-test](android-test) 中实际依赖公开 Maven AAR 的 Android App 为验收入口。Android Studio 打开此目录，使用 Gradle 8.9、JDK 17、compileSdk 35。测试 App 提供 UDP 5004 监听、播放、停止和事件显示，预设输入尺寸 320 × 240。
 
-若需要原始像素，使用回调构造方式。以下示例处理有限帧序列。像素数组独立、按行紧密排列，时间戳单位为微秒。回调同步执行，不要重入解码器。
+[设备测试](android-test/src/androidTest/java/test/rtp/PlaybackTest.java) 在 App 进程内对三种格式分别运行系统解码与 FFmpeg。每项测试封装样本、反序推包、检查识别与停止回调，并用 PixelCopy 读取 Surface 检查图像变化范围。该检查仅能排除无输出或纯色输出，不能证明像素完全正确。可在 Android Studio 中对连接的设备运行 PlaybackTest。结果见 [Android App 工作流](https://github.com/ZhangHowie/AndroidRtpCodec/actions/workflows/device.yml)。
 
-```java
-try (FfmpegDecoder decoder = new FfmpegDecoder(codec, FfmpegDecoder.Format.NV12,
-        (pixels, w, h, ptsUs) -> processPixels(pixels, w, h, ptsUs))) {
-    for (Rtp.Frame frame : frames) decoder.submit(frame);
-    decoder.finish(); // 仅流结束时调用，输出延迟帧
-}
-```
-
-可选 YUV420P（Y、U、V 三平面）、NV12（Y 和交错 UV）或 RGBA。软件解码限制为 4096 × 2304 的像素总数。包含 arm64-v8a、armeabi-v7a 和 x86_64。若应用已有同名 FFmpeg 动态库，应先统一版本和构建选项。
-
-## 快速试用
-
-在 Linux 或 macOS 上安装 JDK 17 和 zip，在项目根目录运行以下命令。测试还需要 FFmpeg（含 libx264、libx265）和 Python 3 的 Pillow。
-
-```bash
-./build.sh
-./tests/test.sh
-java -jar build/rtp-tool.jar pack H264 build/input.H264 sample.rtp
-java -jar build/rtp-tool.jar unpack H264 sample.rtp restored.h264
-ffmpeg -i restored.h264 -frames:v 1 restored.png
-```
-
-命令行每次处理一帧，格式可选 H264、H265、MJPEG。输出路径必须尚不存在。文件使用 RFC 4571 分帧，每个 RTP 包前有两个字节的大端长度。CLI 使用 1200 字节的包长上限、初始序号 0、时间戳 0 和随机 SSRC。连续流请复用下面的 Sender。
-
-## 发送
-
-```java
-import rtp.Rtp;
-import java.net.*;
-import java.security.SecureRandom;
-
-SecureRandom rng = new SecureRandom();
-int ssrc = rng.nextInt();
-int base = rng.nextInt();
-Rtp.Sender sender = new Rtp.Sender(Rtp.Codec.H264, 96, ssrc, rng.nextInt(), 1200);
-// 每个 accessUnit 调用一次，ptsUs 为相对首帧的微秒时间
-int timestamp = base + (int)(ptsUs * 9L / 100L);
-for (byte[] packet : sender.encode(accessUnit, timestamp)) {
-    socket.send(new DatagramPacket(packet, packet.length, destination));
-}
-```
-
-每次传入一个完整访问单元，最后一个包置 Marker 位。最大包长含 12 字节 RTP 头，不含 IP、UDP 或加密开销。视频时钟为 90 kHz。PT 和 SSRC 应与接收端约定，可用 `new Rtp.Packet(raw)` 读取首包的字段。不同流各自创建实例。
-
-## Android 接收与显示
-
-```bash
-ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" ./build.sh
-```
-
-把平台版本改为本机已安装的版本。默认输出 build/rtp-core.aar、build/rtp-android.aar 和 CLI JAR。网络接收需要 INTERNET 权限。
-
-```java
-// 在工作线程使用。Surface 有效期间复用解码器和接收器。
-Rtp.Receiver rx = new Rtp.Receiver(Rtp.Codec.H264, 96, ssrc, 50, 256, 4 * 1024 * 1024);
-try (rtp.SurfaceDecoder decoder =
-         new rtp.SurfaceDecoder(Rtp.Codec.H264, width, height, surface)) {
-    socket.setSoTimeout(5);
-    byte[] buffer = new byte[65535];
-    DatagramPacket datagram = new DatagramPacket(buffer, buffer.length);
-    while (!Thread.currentThread().isInterrupted() && surface.isValid()) {
-        java.util.List<Rtp.Frame> frames;
-        try {
-            datagram.setLength(buffer.length);
-            socket.receive(datagram);
-            byte[] raw = java.util.Arrays.copyOf(buffer, datagram.getLength());
-            frames = rx.offer(raw, android.os.SystemClock.elapsedRealtime());
-        } catch (java.net.SocketTimeoutException idle) {
-            frames = rx.poll(android.os.SystemClock.elapsedRealtime());
-        } catch (IllegalArgumentException invalidPacket) {
-            continue;
-        }
-        for (Rtp.Frame frame : frames) {
-            while (!decoder.submit(frame)) {
-                if (Thread.currentThread().isInterrupted() || !surface.isValid()) return;
-            }
-        }
-        decoder.drain();
-    }
-}
-```
-
-- Receiver 最后三项是固定等待毫秒数、包数上限和单帧字节上限。按序号排序，到达等待期限或队列满时释放队首。无新包时也要调用 poll。延迟根据网络情况调整，实例仅供单线程使用。
-- 处理 16 位序号及 32 位时间戳回绕。序号跳变超过半个序号空间、SSRC 变化或发送端重启时应重建实例。lost、late、duplicates、droppedFrames 分别统计推断缺包、迟到、队列内重复和丢弃帧。缺口跨帧时保守丢弃可能受损的下一帧。流开始前缺失的包无法可靠检测。
-- H.264/H.265 输出 Annex B。启动时需在码流内提供 SPS/PPS 或 VPS/SPS/PPS 和可独立解码的关键帧。丢包后参考帧可能损坏，应用可请求新关键帧。解码能力取决于设备。submit 返回 false 时重试同一帧，drain 立即显示可用输出，不负责音画同步。close 释放解码器，不释放 Surface，也不等待流尾延迟帧。
-- MJPEG 使用 BitmapFactory 和 Canvas，需可供 CPU 绘制的 Surface。切换渲染方式时重建 Surface。高负载时建议将网络和解码分线程，用有界队列传递完整帧。
-
-## 协议范围
-
-| 格式 | 发送 | 接收 |
-| --- | --- | --- |
-| H.264 / RFC 6184 | Annex B 或单个裸 NAL，单包及 FU-A | 单包、STAP-A、FU-A |
-| H.265 / RFC 7798 | Annex B 或单个裸 NAL，单包及 FU | 单包、AP、FU，无 DONL |
-| MJPEG / RFC 2435 | 基线 JPEG，类型 0/1，Q=255 | 类型 0/1，Q=1–99 或首包显式携带两张 8 位量化表 |
-
-JPEG 发送要求 4:2:2 或 4:2:0、标准 Huffman 表、常规 YCbCr 分量编号、宽高为 8 的倍数且各不超过 2048。不支持渐进、优化 Huffman、重启标记或量化表缓存。重建 JPEG 时不保留 EXIF 等元数据。AVCC/HVCC 长度前缀输入须先转成 Annex B。
-
-当前不含 RTSP、RTCP、RTX、FEC、SRTP 或自适应延迟。测试脚本对真实单帧进行乱序、重复、缺包和回绕测试，并用 FFmpeg 比较往返前后的解码像素。Android 设备播放需另行验证。
-
-## 编译 FFmpeg 与发布
-
-在 Linux 上使用 JDK 17、Android NDK r27d、make、gcc、curl、xz、Python 3。设置 JAVA_HOME、ANDROID_NDK_HOME 和 ANDROID_JAR。以下命令从项目根目录执行。
-
-```bash
-tests/test.sh
-for abi in host arm64-v8a armeabi-v7a x86_64; do
-  rtp-ffmpeg/build-native.sh "$abi"
-done
-WITH_FFMPEG=1 ./build.sh
-tests/aar.sh
-tests/auto.sh
-tests/native.sh
-tests/modules.sh
-# 相邻目录应为已检出的 maven 分支，版本号仅作示例
-./stage-maven.sh ../maven-repo 1.2.1
-```
-
-FFmpeg 使用 LGPL 2.1+ 动态链接构建。随包附有许可证，提供[对应源码和构建脚本](https://github.com/ZhangHowie/AndroidRtpCodec/tree/maven/sources)。可设置 FFMPEG_ARCHIVE 为该源码压缩包的绝对路径。按上面的命令重新构建即可替换动态库，再将 AAR 重新打包进应用。分发应用时请保留许可声明并遵守 LGPL。维护者需检查生成的 Maven 目录再提交和推送。发布脚本拒绝覆盖旧版本。
+发布验收还需在目标真机覆盖实际 UDP 流、丢包恢复、前后台切换、Surface 重建、反复启停、软硬解回退和长时间播放。桌面测试仅辅助检查协议与 JNI。
