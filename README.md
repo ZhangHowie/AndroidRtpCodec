@@ -19,15 +19,61 @@ dependencyResolutionManagement {
 }
 ```
 
-在应用模块 `build.gradle.kts` 中添加依赖。
+在应用模块 `build.gradle.kts` 中按需选择。升级时删除旧的 `android-rtp-codec:1.0.0` 和本地旧 JAR/AAR，避免重复类。
 
 ```kotlin
 dependencies {
-    implementation("io.github.zhanghowie:android-rtp-codec:1.0.0")
+    implementation("io.github.zhanghowie:rtp-android:1.1.0")
+    implementation("io.github.zhanghowie:rtp-ffmpeg:1.1.0")
 }
 ```
 
-也可[下载 AAR](https://raw.githubusercontent.com/ZhangHowie/AndroidRtpCodec/maven/io/github/zhanghowie/android-rtp-codec/1.0.0/android-rtp-codec-1.0.0.aar) 离线使用。请移除旧版 rtp-android.jar，避免重复类。库使用 Android MediaCodec 和 BitmapFactory，没有打包 FFmpeg 或 JNI 库。FFmpeg 仅用于桌面测试。
+| AAR | 用途 | 依赖 |
+| --- | --- | --- |
+| rtp-core | Rtp.Sender、Rtp.Receiver、VideoDecoder 接口 | 无 |
+| rtp-android | SurfaceDecoder、FallbackDecoder | rtp-core |
+| rtp-ffmpeg | FfmpegDecoder、FFmpeg 7.1.3 JNI | rtp-core |
+
+只处理 RTP 时单独引入 `io.github.zhanghowie:rtp-core:1.1.0`。仅使用系统解码或仅使用软件解码时保留对应的一行即可。两个解码模块各自通过 POM 引入核心。手动下载 AAR 时需同时放入核心。旧版 1.0.0 仍可用。
+
+## 解码接口（Java）
+
+使用 `import rtp.*;`。每路流在工作线程创建一次解码器，使用同一个实例处理后续帧。完整的 [Playback.java](examples/Playback.java) 展示网络事件、超时轮询、解码和资源释放。示例中的自动回退需要同时引入两个解码模块。
+
+```java
+Rtp.Codec codec = Rtp.Codec.H264; // H265 或 MJPEG
+Playback playback = Playback.automatic(codec, 96, ssrc, width, height, surface,
+    () -> requestKeyFrame()); // 应用通过自己的信令通知发送端
+// 每收到一个完整的 RTP 数据报
+playback.receive(packet);
+// 无数据时由同一个线程约每 5 ms 调用
+playback.receive(null);
+// 停止播放时在 finally 中执行
+playback.close();
+```
+
+也可直接使用统一的 VideoDecoder 接口。按需选择以下一种构造方式，配合下文的 UDP 循环使用。
+
+```java
+// 系统解码。MediaCodec 具体选择硬件还是软件由设备决定，MJPEG 使用 BitmapFactory
+VideoDecoder system = new SurfaceDecoder(codec, width, height, surface);
+// FFmpeg 软件解码，直接写到 Surface。不要与其他解码器同时使用同一 Surface
+VideoDecoder software = new FfmpegDecoder(codec, surface);
+```
+
+FallbackDecoder 在系统初始化失败或运行中抛出 IllegalStateException 时释放系统解码器并调用软件工厂一次。运行中出错的帧会被丢弃，建议暂停向解码器送帧直到收到带参数集的关键帧。切换不处理静默黑屏。Surface 失效时应重建播放链路。
+
+若需要原始像素，使用回调构造方式。以下示例处理有限帧序列。像素数组独立、按行紧密排列，时间戳单位为微秒。回调同步执行，不要重入解码器。
+
+```java
+try (FfmpegDecoder decoder = new FfmpegDecoder(codec, FfmpegDecoder.Format.NV12,
+        (pixels, w, h, ptsUs) -> processPixels(pixels, w, h, ptsUs))) {
+    for (Rtp.Frame frame : frames) decoder.submit(frame);
+    decoder.finish(); // 仅流结束时调用，输出延迟帧
+}
+```
+
+可选 YUV420P（Y、U、V 三平面）、NV12（Y 和交错 UV）或 RGBA。软件解码限制为 4096 × 2304 的像素总数。包含 arm64-v8a、armeabi-v7a 和 x86_64。若应用已有同名 FFmpeg 动态库，应先统一版本和构建选项。
 
 ## 快速试用
 
@@ -69,7 +115,7 @@ for (byte[] packet : sender.encode(accessUnit, timestamp)) {
 ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" ./build.sh
 ```
 
-把平台版本改为本机已安装的版本。离线接入时将 `build/android-rtp-codec.aar` 放进应用的 `app/libs/`，在 app 的 Gradle dependencies 中加入 `implementation(files("libs/android-rtp-codec.aar"))`，与 Maven 依赖二选一。网络接收需要 INTERNET 权限。
+把平台版本改为本机已安装的版本。默认输出 build/rtp-core.aar、build/rtp-android.aar 和 CLI JAR。网络接收需要 INTERNET 权限。
 
 ```java
 // 在工作线程使用。Surface 有效期间复用解码器和接收器。
@@ -118,6 +164,21 @@ JPEG 发送要求 4:2:2 或 4:2:0、标准 Huffman 表、常规 YCbCr 分量编�
 
 当前不含 RTSP、RTCP、RTX、FEC、SRTP 或自适应延迟。测试脚本对真实单帧进行乱序、重复、缺包和回绕测试，并用 FFmpeg 比较往返前后的解码像素。Android 设备播放需另行验证。
 
-## 维护 Maven 目录
+## 编译 FFmpeg 与发布
 
-在根目录执行 `tests/test.sh`、设置 ANDROID_JAR 后执行 `./build.sh`，再执行 `tests/aar.sh` 验证包内代码。将 maven 分支单独检出到相邻目录，使用 `./stage-maven.sh ../maven-repo 1.0.1` 生成新版本（版本号仅为示例）。脚本需要 Python 3，会生成 AAR、源码包、POM、版本元数据和校验文件，拒绝覆盖已有版本。检查后在该目录提交并推送 maven 分支。
+在 Linux 上使用 JDK 17、Android NDK r27d、make、gcc、curl、xz、Python 3。设置 JAVA_HOME、ANDROID_NDK_HOME 和 ANDROID_JAR。以下命令从项目根目录执行。
+
+```bash
+tests/test.sh
+for abi in host arm64-v8a armeabi-v7a x86_64; do
+  rtp-ffmpeg/build-native.sh "$abi"
+done
+WITH_FFMPEG=1 ./build.sh
+tests/aar.sh
+tests/native.sh
+tests/modules.sh
+# 相邻目录应为已检出的 maven 分支，版本号仅作示例
+./stage-maven.sh ../maven-repo 1.1.1
+```
+
+FFmpeg 使用 LGPL 2.1+ 动态链接构建。随包附有许可证，提供[对应源码和构建脚本](https://github.com/ZhangHowie/AndroidRtpCodec/tree/maven/sources)。可设置 FFMPEG_ARCHIVE 为该源码压缩包的绝对路径。按上面的命令重新构建即可替换动态库，再将 AAR 重新打包进应用。分发应用时请保留许可声明并遵守 LGPL。维护者需检查生成的 Maven 目录再提交和推送。发布脚本拒绝覆盖旧版本。

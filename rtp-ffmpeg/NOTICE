@@ -1,0 +1,5 @@
+This module dynamically links unmodified FFmpeg 7.1.3 libraries (avcodec, avutil, swscale).
+Copyright the FFmpeg developers. Licensed under LGPL 2.1 or later, see COPYING.LGPLv2.1.
+Source: https://github.com/ZhangHowie/AndroidRtpCodec/tree/maven/sources
+Rebuild instructions and JNI source: https://github.com/ZhangHowie/AndroidRtpCodec/tree/main/rtp-ffmpeg
+Users may replace these shared libraries and reverse engineer for debugging such modifications.

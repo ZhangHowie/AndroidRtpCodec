@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dir=$(mktemp -d build/consumer.XXXXXX)
-unzip -q "${1:-build/android-rtp-codec.aar}" -d "$dir"
+unzip -q "${1:-build/rtp-core.aar}" -d "$dir"
 grep -q 'android:minSdkVersion="21"' "$dir/AndroidManifest.xml"
-unzip -p "$dir/classes.jar" rtp/SurfaceDecoder.class > "$dir/decoder.class"
+unzip -p "$dir/classes.jar" rtp/Rtp.class > "$dir/decoder.class"
 test -s "$dir/decoder.class"
 if command -v javac >/dev/null; then
   javac --release 8 -cp "$dir/classes.jar" -d "$dir" tests/Test.java

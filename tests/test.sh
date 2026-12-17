@@ -3,9 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 if command -v javac >/dev/null; then
-  javac --release 8 -d build src/rtp/*.java tests/Test.java
+  javac --release 8 -d build rtp-core/rtp/*.java tests/Test.java
 else
-  java com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options -d build src/rtp/*.java tests/Test.java
+  java com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options -d build rtp-core/rtp/*.java tests/Test.java
 fi
 for codec in H264 H265; do
   options=(-c:v libx264 -f h264)

@@ -1,0 +1,1 @@
+-keep class rtp.FfmpegDecoder { native <methods>; }

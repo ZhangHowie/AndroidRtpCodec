@@ -4,12 +4,16 @@ set -euo pipefail
 repo=${1:?Usage: stage-maven.sh REPO VERSION}
 version=${2:?Missing version}
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
-artifact=android-rtp-codec
+for artifact in rtp-core rtp-android rtp-ffmpeg; do
+dependency=""
+if [[ $artifact != rtp-core ]]; then
+  dependency="<dependencies><dependency><groupId>io.github.zhanghowie</groupId><artifactId>rtp-core</artifactId><version>$version</version><type>aar</type></dependency></dependencies>"
+fi
 base="$repo/io/github/zhanghowie/$artifact"
 mkdir -p "$base"
 mkdir "$base/$version"
 file="$base/$version/$artifact-$version"
-cp build/android-rtp-codec.aar "$file.aar"
+cp "build/$artifact.aar" "$file.aar"
 cat > "$file.pom" <<POM
 <project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -20,13 +24,14 @@ cat > "$file.pom" <<POM
   <name>AndroidRtpCodec</name>
   <description>RTP video packetization, jitter buffering and Android Surface decoding</description>
   <url>https://github.com/ZhangHowie/AndroidRtpCodec</url>
+  $dependency
 </project>
 POM
 python3 - "$base" "$version" <<'PY'
 import datetime, hashlib, pathlib, sys, zipfile
 base, version = pathlib.Path(sys.argv[1]), sys.argv[2]
 with zipfile.ZipFile(base/version/f'{base.name}-{version}-sources.jar','w',zipfile.ZIP_DEFLATED) as jar:
-    for root in ('src','android'):
+    for root in (base.name,):
         for path in pathlib.Path(root).glob('rtp/*.java'):
             jar.write(path,path.relative_to(root))
 versions = sorted((d.name for d in base.iterdir() if d.is_dir()),
@@ -48,3 +53,7 @@ for file in [metadata,*list((base/version).iterdir())]:
     for alg in ('sha1','sha256'):
         pathlib.Path(str(file)+'.'+alg).write_text(hashlib.new(alg,file.read_bytes()).hexdigest())
 PY
+done
+mkdir -p "$repo/sources"
+cp build/native/arm64-v8a/ffmpeg.tar.xz "$repo/sources/ffmpeg-7.1.3.tar.xz"
+cp rtp-ffmpeg/{COPYING.LGPLv2.1,NOTICE,build-native.sh,decoder.c} "$repo/sources/"

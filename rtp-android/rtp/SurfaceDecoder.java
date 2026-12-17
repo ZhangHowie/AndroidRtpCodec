@@ -11,7 +11,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 
 /** API 21+. Use on a worker thread. The caller owns the Surface. */
-public final class SurfaceDecoder implements AutoCloseable {
+public final class SurfaceDecoder implements VideoDecoder {
   private final Surface surface;
   private final MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
   private MediaCodec decoder;

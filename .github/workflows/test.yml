@@ -20,3 +20,8 @@ jobs:
           tests/aar.sh
           java -jar build/rtp-tool.jar pack H264 build/input.H264 build/frame.rtp
           java -jar build/rtp-tool.jar unpack H264 build/frame.rtp build/frame.h264
+      - name: Test FFmpeg JNI on Linux
+        run: |
+          export ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          rtp-ffmpeg/build-native.sh host
+          tests/native.sh
