@@ -1,4 +1,4 @@
-# rtp-video
+# AndroidRtpCodec
 
 Java 8 视频 RTP 库和单帧命令行工具，附 Android API 21+ Surface 解码适配器。发送端输入已压缩的帧，输出带 RTP 头的字节数组。网络传输、会话协商和视频压缩由调用方负责。
 
