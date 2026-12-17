@@ -10,7 +10,7 @@ import java.util.Arrays;
 
 /** 将 UDP 或上层推包转成 Media3 需要的顺序字节流。每次播放独占一个实例。 */
 final class TsSource extends BaseDataSource {
-  final TsJitterBuffer queue = new TsJitterBuffer(50, 512);
+  final TsJitterBuffer queue;
   final int port;
   private final DatagramPacket datagram = new DatagramPacket(new byte[65535], 65535);
   private volatile boolean stopped;
@@ -20,8 +20,9 @@ final class TsSource extends BaseDataSource {
   private int offset;
   private final Runnable ready;
 
-  TsSource(int port, Runnable ready) {
+  TsSource(int port, MiracastConfig config, Runnable ready) {
     super(true);
+    queue = new TsJitterBuffer(config.jitterMs, config.capacity);
     this.port = port;
     this.ready = ready;
   }

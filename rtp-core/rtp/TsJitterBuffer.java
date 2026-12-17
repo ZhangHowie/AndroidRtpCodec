@@ -23,6 +23,90 @@ public final class TsJitterBuffer {
   private boolean bound, started;
   private int ssrc, pt;
   private long next, lost, rejected;
+  private long received,
+      accepted,
+      payloadBytes,
+      duplicates,
+      late,
+      invalid,
+      foreign,
+      overflow,
+      reordered;
+  private long highest,
+      lastArrival = -1,
+      firstArrival = -1,
+      tsPackets,
+      continuityErrors,
+      transportErrors;
+  private int lastTimestamp, peak;
+  private double jitterTicks;
+  // PID 取值为 13 位。每个 PID 独立检查 continuity_counter，不缓存音视频数据。
+  private final byte[] continuity = new byte[8192];
+
+  /** 原子读取计数器。未绑定时 pt 为 -1，时间使用调用方传入的单调时钟。 */
+  public static final class Stats {
+    public final long received,
+        accepted,
+        payloadBytes,
+        lost,
+        duplicates,
+        late,
+        invalid,
+        foreign,
+        overflow,
+        reordered;
+    public final long lastArrival, firstArrival, tsPackets, continuityErrors, transportErrors;
+    public final int pt, depth, peak;
+    public final double jitterMs;
+
+    private Stats(TsJitterBuffer q) {
+      received = q.received;
+      accepted = q.accepted;
+      payloadBytes = q.payloadBytes;
+      lost = q.lost;
+      duplicates = q.duplicates;
+      late = q.late;
+      invalid = q.invalid;
+      foreign = q.foreign;
+      overflow = q.overflow;
+      reordered = q.reordered;
+      lastArrival = q.lastArrival;
+      firstArrival = q.firstArrival;
+      tsPackets = q.tsPackets;
+      continuityErrors = q.continuityErrors;
+      transportErrors = q.transportErrors;
+      pt = q.bound ? q.pt : -1;
+      depth = q.packets.size();
+      peak = q.peak;
+      jitterMs = q.jitterTicks / 90.0;
+    }
+  }
+
+  public synchronized Stats stats() {
+    return new Stats(this);
+  }
+
+  // 仅在重排后检查 TS，防止把已修复的乱序误报为连续计数错误。
+  private void inspect(byte[] b) {
+    for (int i = 0; i < b.length; i += 188) {
+      tsPackets++;
+      int pid = ((b[i + 1] & 31) << 8) | (b[i + 2] & 255);
+      if ((b[i + 1] & 128) != 0) {
+        transportErrors++;
+        continuity[pid] = 0;
+        continue;
+      }
+      if (pid == 8191) continue; // 空包不参与连续性检查
+      int flags = b[i + 3] & 255;
+      if ((flags & 32) != 0 && (b[i + 4] & 255) > 0 && (b[i + 5] & 128) != 0) continuity[pid] = 0;
+      if ((flags & 16) == 0) continue; // 只有 adaptation field 时 CC 不递增
+      int cc = flags & 15;
+      // 存储上一个 CC + 1，零表示未知。相同 CC 可能是重发。
+      int prev = continuity[pid] - 1;
+      if (prev >= 0 && cc != prev && cc != ((prev + 1) & 15)) continuityErrors++;
+      continuity[pid] = (byte) (cc + 1);
+    }
+  }
 
   /** delayMs 为等待乱序包的时间，capacity 为最多保留的 RTP 数据报数。 */
   public TsJitterBuffer(long delayMs, int capacity) {
@@ -33,26 +117,67 @@ public final class TsJitterBuffer {
 
   /** 根据 TS 同步字节校验载荷，允许协商后的动态 PT。首个有效包锁定 SSRC 和 PT。 */
   public synchronized boolean offer(byte[] raw, long nowMs) {
+    received++;
+    if (raw == null) {
+      invalid++;
+      return reject();
+    }
     Rtp.Packet p;
     try {
       p = new Rtp.Packet(raw);
     } catch (IllegalArgumentException e) {
+      invalid++;
       return reject();
     }
-    if ((p.pt != 33 && p.pt < 96) || p.payload.length % 188 != 0) return reject();
-    for (int i = 0; i < p.payload.length; i += 188) if (p.payload[i] != 0x47) return reject();
+    if ((p.pt != 33 && p.pt < 96) || p.payload.length % 188 != 0) {
+      invalid++;
+      return reject();
+    }
+    for (int i = 0; i < p.payload.length; i += 188)
+      if (p.payload[i] != 0x47) {
+        invalid++;
+        return reject();
+      }
     if (!bound) {
       ssrc = p.ssrc;
       pt = p.pt;
       next = p.seq;
       bound = true;
     }
-    if (ssrc != p.ssrc || pt != p.pt) return reject();
+    if (ssrc != p.ssrc || pt != p.pt) {
+      foreign++;
+      return reject();
+    }
     // 将 16 位序号映射到离 next 最近的周期，允许 65535 → 0 跨界乱序。
     long seq = next + (short) (p.seq - (int) next);
-    if ((started && seq < next) || packets.containsKey(seq) || packets.size() >= capacity)
+    if (started && seq < next) {
+      late++;
       return reject();
+    }
+    if (packets.containsKey(seq)) {
+      duplicates++;
+      return reject();
+    }
+    if (packets.size() >= capacity) {
+      overflow++;
+      return reject();
+    }
+    if (accepted == 0) {
+      firstArrival = nowMs;
+      highest = seq;
+    } else {
+      if (seq < highest) reordered++;
+      highest = Math.max(highest, seq);
+      // RFC 3550 到达间隔抖动估算。时间戳先以 int 做差，处理 90 kHz 时钟回绕。
+      double d = (nowMs - lastArrival) * 90.0 - (p.timestamp - lastTimestamp);
+      jitterTicks += (Math.abs(d) - jitterTicks) / 16.0;
+    }
+    lastTimestamp = p.timestamp;
+    lastArrival = nowMs;
+    accepted++;
+    payloadBytes += p.payload.length;
     packets.put(seq, new Entry(p.payload, nowMs));
+    peak = Math.max(peak, packets.size());
     next = Math.min(next, seq);
     return true;
   }
@@ -72,6 +197,7 @@ public final class TsJitterBuffer {
     lost += seq - next;
     next = seq + 1;
     packets.remove(seq);
+    inspect(e.bytes);
     return e.bytes;
   }
 

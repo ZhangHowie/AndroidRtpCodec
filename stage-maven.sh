@@ -4,7 +4,7 @@ set -euo pipefail
 repo=${1:?Usage: stage-maven.sh REPO}
 version=$(cat VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
-command -v gradle >/dev/null || { echo "Gradle 8.9 required" >&2; exit 1; }
+[[ ${2:-} == --base-only ]] || command -v gradle >/dev/null || { echo "Gradle 8.9 required" >&2; exit 1; }
 for artifact in rtp-core rtp-android rtp-ffmpeg rtp-miracast; do
   [[ ! -e "$repo/io/github/zhanghowie/$artifact/$version" ]] || { echo "$artifact $version already exists" >&2; exit 1; }
 done
@@ -58,9 +58,12 @@ for file in [metadata,*list((base/version).iterdir())]:
         pathlib.Path(str(file)+'.'+alg).write_text(hashlib.new(alg,file.read_bytes()).hexdigest())
 PY
 done
+# CI 可先准备基础模块，再从暂存仓库构建 Miracast。
+if [[ ${2:-} != --base-only ]]; then
 # 让 Android Gradle Plugin 从 release 变体生成 AAR、源码、POM 和 Gradle 元数据。
 repo=$(cd "$repo" && pwd)
 gradle -p rtp-miracast -PcoreRepo="$repo" -PpublishRepo="$repo" publishReleasePublicationToStagingRepository
+fi
 mkdir -p "$repo/sources"
 cp build/native/arm64-v8a/ffmpeg.tar.xz "$repo/sources/ffmpeg-7.1.3.tar.xz"
 cp rtp-ffmpeg/{COPYING.LGPLv2.1,NOTICE,build-native.sh,decoder.c} "$repo/sources/"

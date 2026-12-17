@@ -42,3 +42,4 @@ jobs:
           path: |
             android-test/build/reports/androidTests/
             android-test/build/outputs/apk/debug/*.apk
+            rtp-miracast/build/repo/io/github/zhanghowie/rtp-miracast/**

@@ -9,7 +9,11 @@ version = file('../VERSION').text.trim()
 android {
     namespace 'io.github.zhanghowie.rtpmiracast'
     compileSdk 35
-    defaultConfig { minSdk 21 }
+    buildFeatures { buildConfig = true }
+    defaultConfig {
+        minSdk 21
+        buildConfigField 'String', 'LIB_VERSION', '"' + project.version + '"'
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
