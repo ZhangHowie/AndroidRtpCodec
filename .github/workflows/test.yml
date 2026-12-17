@@ -17,5 +17,6 @@ jobs:
           export ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
           test -f "$ANDROID_JAR"
           ./build.sh
+          tests/aar.sh
           java -jar build/rtp-tool.jar pack H264 build/input.H264 build/frame.rtp
           java -jar build/rtp-tool.jar unpack H264 build/frame.rtp build/frame.h264

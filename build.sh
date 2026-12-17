@@ -18,6 +18,10 @@ mv "$classes/manifest" "$classes/META-INF/MANIFEST.MF"
 mv build/tool-new.jar build/rtp-tool.jar
 if [[ -n ${ANDROID_JAR:-} ]]; then
   compile -cp "$classes:$ANDROID_JAR" android/rtp/*.java
-  (cd "$classes" && zip -q -r ../android-new.jar rtp)
-  mv build/android-new.jar build/rtp-android.jar
+  aar=$(mktemp -d build/aar.XXXXXX)
+  (cd "$classes" && zip -q -r "../$(basename "$aar")/classes.jar" rtp)
+  cp android/AndroidManifest.xml "$aar/"
+  touch "$aar/R.txt"
+  (cd "$aar" && zip -q ../android-rtp-codec.aar AndroidManifest.xml classes.jar R.txt)
+  echo "Built build/android-rtp-codec.aar"
 fi

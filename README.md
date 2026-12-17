@@ -2,6 +2,33 @@
 
 Java 8 视频 RTP 库和单帧命令行工具，附 Android API 21+ Surface 解码适配器。发送端输入已压缩的帧，输出带 RTP 头的字节数组。网络传输、会话协商和视频压缩由调用方负责。
 
+## Android AAR 接入
+
+最低 API 21。公开 Maven 目录托管于本仓库的 [maven 分支](https://github.com/ZhangHowie/AndroidRtpCodec/tree/maven)，无需令牌。在 `settings.gradle.kts` 的现有仓库列表中添加以下 Maven 源。
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url = uri("https://raw.githubusercontent.com/ZhangHowie/AndroidRtpCodec/maven/")
+            content { includeGroup("io.github.zhanghowie") }
+        }
+    }
+}
+```
+
+在应用模块 `build.gradle.kts` 中添加依赖。
+
+```kotlin
+dependencies {
+    implementation("io.github.zhanghowie:android-rtp-codec:1.0.0")
+}
+```
+
+也可[下载 AAR](https://raw.githubusercontent.com/ZhangHowie/AndroidRtpCodec/maven/io/github/zhanghowie/android-rtp-codec/1.0.0/android-rtp-codec-1.0.0.aar) 离线使用。请移除旧版 rtp-android.jar，避免重复类。库使用 Android MediaCodec 和 BitmapFactory，没有打包 FFmpeg 或 JNI 库。FFmpeg 仅用于桌面测试。
+
 ## 快速试用
 
 在 Linux 或 macOS 上安装 JDK 17 和 zip，在项目根目录运行以下命令。测试还需要 FFmpeg（含 libx264、libx265）和 Python 3 的 Pillow。
@@ -42,7 +69,7 @@ for (byte[] packet : sender.encode(accessUnit, timestamp)) {
 ANDROID_JAR="$ANDROID_HOME/platforms/android-35/android.jar" ./build.sh
 ```
 
-把平台版本改为本机已安装的版本。将 `build/rtp-android.jar` 放进应用的 `app/libs/`，在 app 的 Gradle dependencies 中加入 `implementation(files("libs/rtp-android.jar"))`。该 JAR 已包含 RTP 核心。网络接收需要 INTERNET 权限。
+把平台版本改为本机已安装的版本。离线接入时将 `build/android-rtp-codec.aar` 放进应用的 `app/libs/`，在 app 的 Gradle dependencies 中加入 `implementation(files("libs/android-rtp-codec.aar"))`，与 Maven 依赖二选一。网络接收需要 INTERNET 权限。
 
 ```java
 // 在工作线程使用。Surface 有效期间复用解码器和接收器。
@@ -90,3 +117,7 @@ try (rtp.SurfaceDecoder decoder =
 JPEG 发送要求 4:2:2 或 4:2:0、标准 Huffman 表、常规 YCbCr 分量编号、宽高为 8 的倍数且各不超过 2048。不支持渐进、优化 Huffman、重启标记或量化表缓存。重建 JPEG 时不保留 EXIF 等元数据。AVCC/HVCC 长度前缀输入须先转成 Annex B。
 
 当前不含 RTSP、RTCP、RTX、FEC、SRTP 或自适应延迟。测试脚本对真实单帧进行乱序、重复、缺包和回绕测试，并用 FFmpeg 比较往返前后的解码像素。Android 设备播放需另行验证。
+
+## 维护 Maven 目录
+
+在根目录执行 `tests/test.sh`、设置 ANDROID_JAR 后执行 `./build.sh`，再执行 `tests/aar.sh` 验证包内代码。将 maven 分支单独检出到相邻目录，使用 `./stage-maven.sh ../maven-repo 1.0.1` 生成新版本（版本号仅为示例）。脚本需要 Python 3，会生成 AAR、源码包、POM、版本元数据和校验文件，拒绝覆盖已有版本。检查后在该目录提交并推送 maven 分支。
