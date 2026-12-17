@@ -18,6 +18,7 @@ public final class RtpPlayer implements AutoCloseable {
     STOPPED
   }
 
+  /** 回调运行于播放工作线程。FIRST_SUBMITTED 仅代表提交，不保证画面已显示。 */
   public interface Listener {
     void onInfo(Info event, String detail);
 
@@ -43,6 +44,7 @@ public final class RtpPlayer implements AutoCloseable {
     this.listener = listener;
   }
 
+  /** 推包模式，使用 offer 输入完整的裸视频 RTP 数据报。 */
   public void play() {
     play(null);
   }
@@ -51,6 +53,7 @@ public final class RtpPlayer implements AutoCloseable {
     start(0, sdp);
   }
 
+  /** UDP 模式，端口由本会话独占。接收 MPEG-TS 请使用 MiracastPlayer。 */
   public void play(int port) {
     play(port, null);
   }
@@ -79,6 +82,7 @@ public final class RtpPlayer implements AutoCloseable {
     return s.queue.offer(packet.clone());
   }
 
+  /** 外部线程停止时等待解码器释放。回调线程只设置停止标志，避免等待自身。 */
   public void stop() {
     Session s = active;
     if (s == null) return;
@@ -101,6 +105,7 @@ public final class RtpPlayer implements AutoCloseable {
     stop();
   }
 
+  /** 每次播放使用全新的接收器和队列，防止上次会话的迟到包混入。 */
   private final class Session extends Thread {
     final int port;
     final AutoRtp.Receiver receiver;

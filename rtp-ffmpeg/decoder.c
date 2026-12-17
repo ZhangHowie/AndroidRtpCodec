@@ -6,6 +6,7 @@
 #include <android/native_window_jni.h>
 #endif
 
+// 每个 Java 解码器独占一份上下文。调用方保证单线程访问，避免 release 与接收帧并发。
 typedef struct {
     AVCodecContext *ctx;
     AVFrame *frame;
@@ -36,6 +37,7 @@ JNIEXPORT void JNICALL JNI(release)(JNIEnv *env, jclass cls, jlong handle) {
 }
 
 JNIEXPORT jlong JNICALL JNI(open)(JNIEnv *env, jclass cls, jint codec, jint fmt, jobject surface) {
+    // 下标与 Java 枚举 ordinal 一致，调整枚举顺序时必须同步更新两侧。
     enum AVCodecID ids[] = {AV_CODEC_ID_H264, AV_CODEC_ID_HEVC, AV_CODEC_ID_MJPEG};
     enum AVPixelFormat formats[] = {AV_PIX_FMT_YUV420P, AV_PIX_FMT_NV12, AV_PIX_FMT_RGBA};
     Decoder *d = av_mallocz(sizeof(*d));
@@ -59,6 +61,7 @@ error:
 
 JNIEXPORT void JNICALL JNI(send)(JNIEnv *env, jclass cls, jlong handle, jbyteArray bytes, jlong pts) {
     Decoder *d = (Decoder *)(intptr_t)handle;
+    // 空包通知解码器刷新有延迟的帧。av_new_packet 负责为压缩数据预留尾部填充。
     AVPacket *p = NULL;
     if (bytes) {
         int n = (*env)->GetArrayLength(env, bytes);
@@ -95,6 +98,7 @@ JNIEXPORT jbyteArray JNICALL JNI(receive)(JNIEnv *env, jclass cls, jlong handle,
         if (ANativeWindow_setBuffersGeometry(d->window, w, h, WINDOW_FORMAT_RGBA_8888) ||
             ANativeWindow_lock(d->window, &b, NULL)) goto error;
         dst[0] = b.bits;
+        // ANativeWindow stride 按像素计，sws_scale 的行跨度按字节计。
         stride[0] = b.stride * 4;
         int rows = b.width == w && b.height == h && b.format == WINDOW_FORMAT_RGBA_8888 ?
             sws_scale(d->scale, (const uint8_t *const *)f->data, f->linesize, 0, h, dst, stride) : 0;
@@ -102,6 +106,7 @@ JNIEXPORT jbyteArray JNICALL JNI(receive)(JNIEnv *env, jclass cls, jlong handle,
         return (*env)->NewByteArray(env, 0);
     }
 #endif
+    // 缩放缓冲按 32 字节对齐，交给 Java 前按实际图像宽度去掉各平面的行填充。
     int size = av_image_get_buffer_size(d->format, w, h, 1);
     if (size <= 0 || av_image_alloc(dst, stride, w, h, d->format, 32) < 0) goto error;
     int rows = sws_scale(d->scale, (const uint8_t *const *)f->data, f->linesize, 0, h, dst, stride);

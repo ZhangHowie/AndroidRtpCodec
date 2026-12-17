@@ -25,6 +25,7 @@ public final class Rtp {
     if (!ok) throw new IllegalArgumentException("Malformed or unsupported video/RTP data");
   }
 
+  /** RTP v2 数据报。payload 是独立副本，不包含 CSRC、扩展和尾部填充。 */
   public static final class Packet {
     public final int pt, seq, timestamp, ssrc;
     public final boolean marker;
@@ -32,6 +33,7 @@ public final class Rtp {
 
     public Packet(byte[] raw) {
       check(raw.length >= 12 && raw.length <= 65535 && u(raw, 0) >> 6 == 2);
+      // CSRC 数量以 32 位字为单位，扩展头的长度字段不包含其自身四个字节。
       int start = 12 + 4 * (raw[0] & 15);
       if ((raw[0] & 16) != 0) {
         check(start + 4 <= raw.length);
@@ -54,11 +56,13 @@ public final class Rtp {
     }
   }
 
+  /** 将裸视频访问单元分成若干 RTP 包，不生成 Miracast 所需的 MPEG-TS。 */
   public static final class Sender {
     private final Codec codec;
     private final int pt, ssrc, limit;
     private int seq;
 
+    /** maxPacketBytes 包含 12 字节 RTP 头。序号按包递增，同一帧内时间戳不变。 */
     public Sender(Codec codec, int pt, int ssrc, int initialSeq, int maxPacketBytes) {
       check(
           codec != null && pt >= 0 && pt < 128 && maxPacketBytes >= 161 && maxPacketBytes <= 65507);
@@ -102,6 +106,7 @@ public final class Rtp {
       return parts;
     }
 
+    /** 单个 NAL 超过载荷上限时改用 FU。每片重复指示头，只在首尾片设置 S/E 位。 */
     private void split(byte[] b, int pos, int end, List<byte[]> out) {
       boolean avc = codec == Codec.H264;
       int h = avc ? 1 : 2;
@@ -127,6 +132,7 @@ public final class Rtp {
     }
   }
 
+  /** 完整访问单元，bytes 为 Annex B 或 JPEG。ptsUs 从首个成功输出的帧开始计时。 */
   public static final class Frame {
     public final byte[] bytes;
     public final int timestamp;
@@ -139,6 +145,7 @@ public final class Rtp {
     }
   }
 
+  /** 按 SSRC 和 PT 接收一路裸视频。单线程调用，网络空闲时也需要轮询。 */
   public static final class Receiver {
     private final TreeMap<Long, Packet> queue = new TreeMap<>();
     private final Map<Long, Long> arrivals = new HashMap<>();
@@ -150,6 +157,7 @@ public final class Rtp {
     private int stamp, last;
     public long lost, late, duplicates, droppedFrames;
 
+    /** delayMs 为乱序等待时间，capacity 限制缓存包数，maxFrameBytes 限制重组帧大小。 */
     public Receiver(Codec codec, int pt, int ssrc, long delayMs, int capacity, int maxFrameBytes) {
       check(
           codec != null
@@ -167,10 +175,12 @@ public final class Rtp {
       assembler = new Assembler(codec);
     }
 
+    /** 输入完整 RTP 数据报和单调毫秒时间。返回本次已到期的零帧或多帧。 */
     public List<Frame> offer(byte[] raw, long nowMs) {
       Packet p = new Packet(raw);
       check(p.pt == pt && p.ssrc == ssrc);
       if (!started && queue.isEmpty()) next = p.seq;
+      // 用有符号 16 位差值将回绕序号映射到相邻周期；发送端重启时应重建会话。
       long key = next + (short) (p.seq - (int) next);
       if (started && key < next) late++;
       else if (queue.containsKey(key)) duplicates++;
@@ -201,6 +211,7 @@ public final class Rtp {
       return out;
     }
 
+    /** 仅在 Marker 到达、没有缺口且 FU 已闭合时交付一帧。此规则不适用于 MP2T。 */
     private void consume(Packet p, List<Frame> out, boolean gap) {
       if (active && stamp != p.timestamp) {
         droppedFrames++;
@@ -222,6 +233,7 @@ public final class Rtp {
       if (p.marker) {
         if (damaged || assembler.fu != -1 || assembler.buf.size() == 0) droppedFrames++;
         else {
+          // 先用 int 相减处理 32 位回绕，再累加到 long，避免长期播放时溢出。
           if (haveTime) ticks += (stamp - last);
           haveTime = true;
           last = stamp;

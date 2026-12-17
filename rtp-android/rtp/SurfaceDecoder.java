@@ -17,6 +17,7 @@ public final class SurfaceDecoder implements VideoDecoder {
   private MediaCodec decoder;
   private boolean closed;
 
+  /** 由应用持有 Surface。MediaCodec 接收带内参数集，MJPEG 走 BitmapFactory。 */
   public SurfaceDecoder(Rtp.Codec codec, int width, int height, Surface surface)
       throws IOException {
     if (surface == null || !surface.isValid() || codec == null)
@@ -53,6 +54,7 @@ public final class SurfaceDecoder implements VideoDecoder {
       }
       return true;
     }
+    // 短暂等待输入槽。没有槽位时让调用方稍后重试，不能把该帧当作已消费。
     int index = decoder.dequeueInputBuffer(5000);
     if (index < 0) return false;
     ByteBuffer input = decoder.getInputBuffer(index);

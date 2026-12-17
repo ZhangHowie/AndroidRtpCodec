@@ -3,10 +3,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
 if command -v javac >/dev/null; then
-  javac --release 8 -d build rtp-core/rtp/*.java tests/Test.java
+  javac --release 8 -d build rtp-core/rtp/*.java tests/Test.java tests/TsBufferTest.java
 else
-  java com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options -d build rtp-core/rtp/*.java tests/Test.java
+  java com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options -d build rtp-core/rtp/*.java tests/Test.java tests/TsBufferTest.java
 fi
+java -cp build TsBufferTest
 for codec in H264 H265; do
   options=(-c:v libx264 -f h264)
   if [[ $codec == H265 ]]; then

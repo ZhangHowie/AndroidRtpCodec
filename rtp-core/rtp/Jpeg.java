@@ -29,6 +29,7 @@ final class Jpeg {
     for (byte x : expected) check(b[i++] == x);
   }
 
+  /** 解析基线 JPEG 的 SOF、DQT 和 SOS，仅传输扫描数据。首片携带量化表，后续片以扫描区起点计算偏移。 */
   static void split(byte[] b, int limit, List<byte[]> out) {
     check(b.length > 4 && word(b, 0) == 0xffd8 && word(b, b.length - 2) == 0xffd9);
     int w = 0, h = 0, type = -1, tables = 0, seen = 0, pos = 2;
@@ -102,6 +103,7 @@ final class Jpeg {
     buf.write(data, 0, data.length);
   }
 
+  /** 仅接受连续的片偏移。首片还原采样格式、量化表和标准 Huffman 表，尾片由上层依据 Marker 补 EOI。 */
   void add(byte[] p, ByteArrayOutputStream buf) {
     check(p.length > 8 && (u(p, 1) << 16 | word(p, 2)) == offset);
     int fmt = (word(p, 4) << 16) | word(p, 6);

@@ -14,6 +14,7 @@ public final class FfmpegDecoder implements VideoDecoder {
     RGBA
   }
 
+  /** 回调运行在提交帧的线程。pixels 是独立的紧密排列字节数组，时间单位为微秒。 */
   public interface Output {
     void onFrame(byte[] pixels, int width, int height, long ptsUs);
   }
@@ -23,12 +24,14 @@ public final class FfmpegDecoder implements VideoDecoder {
   private long handle;
   private boolean ended;
 
+  /** 软件解码到指定像素格式。调用方不要在回调中递归提交帧。 */
   public FfmpegDecoder(Rtp.Codec codec, Format format, Output output) {
     if (output == null) throw new IllegalArgumentException("Missing output callback");
     callback = output;
     handle = open(codec.ordinal(), format.ordinal(), null);
   }
 
+  /** 将解码结果直接写入 ANativeWindow，窗口原始所有权仍属于应用。 */
   public FfmpegDecoder(Rtp.Codec codec, Surface surface) {
     if (surface == null || !surface.isValid())
       throw new IllegalArgumentException("Invalid Surface");

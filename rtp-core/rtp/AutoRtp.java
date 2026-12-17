@@ -22,6 +22,7 @@ public final class AutoRtp {
     return null;
   }
 
+  /** 探测已压缩访问单元。只有普通切片且缺少参数集时返回 null。 */
   public static Codec detect(byte[] frame) {
     if (frame.length >= 4 && word(frame, 0) == 0xffd8 && word(frame, frame.length - 2) == 0xffd9)
       return Codec.MJPEG;
@@ -36,6 +37,7 @@ public final class AutoRtp {
     return nal(frame, start, frame.length);
   }
 
+  /** 从首个有效访问单元锁定编码。源切换或编码改变时新建实例。 */
   public static final class Sender {
     private final int ssrc, seq, mtu;
     private Codec codec;
@@ -64,6 +66,7 @@ public final class AutoRtp {
           + "/90000";
     }
 
+    /** timestamp 以 90 kHz 为单位。无法识别时抛出异常，不消耗发送序号。 */
     public List<byte[]> encode(byte[] frame, int timestamp) {
       if (sender == null) {
         Codec c = detect(frame);
@@ -80,6 +83,7 @@ public final class AutoRtp {
     }
   }
 
+  /** 仅处理裸视频 RTP 的编码特征。MP2T 包应直接交给 TsJitterBuffer。 */
   private static Codec probe(Packet p) {
     byte[] b = p.payload;
     if (p.pt == 26) return Codec.MJPEG;
@@ -135,6 +139,7 @@ public final class AutoRtp {
     return result;
   }
 
+  /** 优先使用视频 SDP 映射，未知时仅保留有界探测窗口，避免错误流长期占用内存。 */
   public static final class Receiver {
     private final String sdp;
     private final long delay;
@@ -197,6 +202,7 @@ public final class AutoRtp {
       return out;
     }
 
+    /** 释放到期帧。首个未知包到达后持续三秒未识别会清空探测窗口并报错。 */
     public List<Frame> poll(long now) {
       if (receiver != null) return receiver.poll(now);
       if (!waiting.isEmpty() && now - since >= 3000) {
