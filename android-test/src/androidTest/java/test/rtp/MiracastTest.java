@@ -89,12 +89,15 @@ public class MiracastTest {
       assertNotNull(player.get());
       try {
         assertTrue(ready.await(8, TimeUnit.SECONDS));
+        // 乱序按包对注入，避免模拟器休眠时间超出 50 ms 重排窗口。平均发包速率不变。
+        InetAddress loopback = InetAddress.getByName("127.0.0.1");
+        int sent = 0;
         for (byte[] raw : packets) {
           if (failure.get() != null) throw failure.get();
           if (udp)
-            tx.send(new DatagramPacket(raw, raw.length, InetAddress.getByName("127.0.0.1"), 14504));
+            tx.send(new DatagramPacket(raw, raw.length, loopback, 14504));
           else assertTrue(player.get().offer(raw));
-          Thread.sleep(udp ? 4 : 12);
+          if (++sent % 2 == 0) Thread.sleep(udp ? 8 : 24);
         }
         boolean rendered = video.await(6, TimeUnit.SECONDS) && audio.await(6, TimeUnit.SECONDS);
         if (failure.get() != null) throw failure.get();
