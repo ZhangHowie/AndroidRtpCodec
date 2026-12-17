@@ -1,0 +1,48 @@
+name: Miracast 播放问题
+description: 无画面、无声音、卡顿、音画不同步、延迟或播放中断
+title: "[Miracast] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这是公开 Issue。请先检查附件，删除不愿公开的设备信息。不要上传原始投屏内容、抓包、账号、密钥或完整系统日志。
+        测试 App 中复现后点「导出」。建议将 JSON 改为 .txt 或压缩为 .zip 后附在下方。
+  - type: input
+    id: version
+    attributes:
+      label: 库版本或提交号
+      placeholder: "0.0.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: symptom
+    attributes:
+      label: 主要现象
+      options:
+        - 收不到数据或始终缓冲
+        - 黑屏或花屏
+        - 无声或杂音
+        - 画面卡顿或音频断续
+        - 延迟增长或音画不同步
+        - 退出、异常或崩溃
+        - 其他
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 复现环境
+      description: 接收端型号、Android 版本、发送端系统、UDP 或应用推包、是否已完成 RTSP 协商。若有报告，已包含的字段可省略。
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 操作步骤、预期结果和实际结果
+      description: 记录从点击播放开始经过多少秒出现问题、持续时间、复现频率，以及是否切换网络或重建 Surface。
+      placeholder: 点击播放约 15 秒后画面冻结 3 秒，声音继续。三次中出现两次。
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: 已检查的诊断报告或关键指标
+      description: 可以拖入附件，或仅粘贴异常时段的 events 和 samples。没有报告也可以提交。

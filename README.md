@@ -1,8 +1,8 @@
 # AndroidRtpCodec
 
-**0.0.2 · 开发预览版**。Android Miracast Sink 媒体接收库。使用 `MiracastPlayer` 播放 RTP 承载的 MPEG-TS 音视频。另保留 `RtpPlayer` 处理直接封装 H.264、H.265 或 MJPEG 的裸视频 RTP。两种载荷的分包规则不同。
+**0.0.3 · 开发预览版**。Android Miracast Sink 媒体接收库。使用 `MiracastPlayer` 播放 RTP 承载的 MPEG-TS 音视频。另保留 `RtpPlayer` 处理直接封装 H.264、H.265 或 MJPEG 的裸视频 RTP。两种载荷的分包规则不同。
 
-[Miracast 音视频播放](#miracast-音视频播放) · [裸视频播放器](#裸视频播放器) · [封装与解封装](#封装与解封装) · [Android App 验收](#android-app-验收)
+[真机诊断与 Issue 报告](docs/diagnostics.md) · [Miracast 音视频播放](#miracast-音视频播放) · [裸视频播放器](#裸视频播放器) · [封装与解封装](#封装与解封装) · [Android App 验收](#android-app-验收)
 
 ## 模块与版本
 
@@ -30,7 +30,7 @@ Miracast 接收端在应用模块的 `build.gradle.kts` 中只需声明以下依
 
 ```kotlin
 dependencies {
-    implementation("io.github.zhanghowie:rtp-miracast:0.0.2")
+    implementation("io.github.zhanghowie:rtp-miracast:0.0.3")
 }
 ```
 
@@ -81,9 +81,15 @@ player.play(port);
 | `FIRST_VIDEO` / `AUDIO_PLAYING` | 视频渲染器输出首帧 / 音频播放位置开始推进。后者不能证明扬声器实际有声。 |
 | `onError` / `STOPPED` | 播放器错误 / 会话停止。所有 Miracast 回调都在 Android 主线程。 |
 
-[TsJitterBuffer](rtp-core/rtp/TsJitterBuffer.java) 接受 PT 33 或动态 PT 96–127，逐个检查 TS 同步字节。每个 RTP 载荷必须是 188 字节的整数倍。窗口为 50 ms，队列上限 512 包。延迟还包括解复用、播放器缓冲和设备解码。无数据或未收到 PAT/PMT 时可能持续等待，上层会话应管理超时。重连或切换 SSRC 时需先 stop。
+[TsJitterBuffer](rtp-core/rtp/TsJitterBuffer.java) 接受 PT 33 或动态 PT 96–127，逐个检查 TS 同步字节。每个 RTP 载荷必须是 188 字节的整数倍。默认窗口为 50 ms，队列上限 512 包。延迟还包括解复用、播放器缓冲和设备解码。无数据或未收到 PAT/PMT 时可能持续等待，上层会话应管理超时。重连或切换 SSRC 时需先 stop。
 
 [WfdTracks](rtp-miracast/src/main/java/rtp/WfdTracks.java) 将标准轨道交给 Media3，单独处理 WFD LPCM。
+
+### 日志、配置和码流监控
+
+通过 `MiracastConfig.Builder` 配置重排、Media3 缓冲、采样和日志。可选 `Listener.onStats(MiracastStats)` 默认每秒报告入队码率、抖动、丢包、TS 连续错误、轨道、视频丢帧及音频欠载。停止后通过 `getStatistics()` 读取末次快照，或在主线程调用 `exportDiagnostics()` 保存 JSON。默认只保留本次会话最近 120 条样本及 120 条事件，不自动写文件或上传。
+
+[字段含义和排查步骤](docs/diagnostics.md) · [提交播放问题](https://github.com/ZhangHowie/AndroidRtpCodec/issues/new?template=miracast.yml)
 
 ### Media3 依赖和源码构建
 
@@ -95,7 +101,7 @@ player.play(port);
 
 ## 裸视频播放器
 
-处理直接封装的裸视频 RTP 时使用 `io.github.zhanghowie:rtp-android:0.0.2`，FFmpeg 软件解码另加 `io.github.zhanghowie:rtp-ffmpeg:0.0.2`。仅需处理 RTP 数据时引入 `io.github.zhanghowie:rtp-core:0.0.2`。
+处理直接封装的裸视频 RTP 时使用 `io.github.zhanghowie:rtp-android:0.0.3`，FFmpeg 软件解码另加 `io.github.zhanghowie:rtp-ffmpeg:0.0.3`。仅需处理 RTP 数据时引入 `io.github.zhanghowie:rtp-core:0.0.3`。
 
 所有 Java 接口在 `rtp` 包中。每个 `RtpPlayer` 同时处理一路视频。使用 Android 网络接口需要在 Manifest 声明 `android.permission.INTERNET`。
 
