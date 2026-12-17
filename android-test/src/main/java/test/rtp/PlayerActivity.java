@@ -4,12 +4,12 @@ import android.app.Activity;
 import android.os.Bundle;
 import android.view.*;
 import android.widget.*;
-import rtp.RtpPlayer;
+import rtp.MiracastPlayer;
 
 public final class PlayerActivity extends Activity implements SurfaceHolder.Callback {
   public SurfaceView video;
   private TextView status;
-  private RtpPlayer player;
+  private MiracastPlayer player;
 
   @Override
   public void onCreate(Bundle state) {
@@ -20,7 +20,7 @@ public final class PlayerActivity extends Activity implements SurfaceHolder.Call
     video.getHolder().addCallback(this);
     layout.addView(video, new LinearLayout.LayoutParams(-1, 0, 1));
     status = new TextView(this);
-    status.setText("UDP 5004 · 320 × 240");
+    status.setText("Miracast · RTP/MP2T · UDP 5004");
     layout.addView(status);
     Button start = new Button(this);
     start.setText("播放 UDP 5004");
@@ -37,12 +37,11 @@ public final class PlayerActivity extends Activity implements SurfaceHolder.Call
     if (!video.getHolder().getSurface().isValid()) return;
     stop();
     player =
-        new RtpPlayer(
+        new MiracastPlayer(
+            this,
             video.getHolder().getSurface(),
-            320,
-            240,
-            new RtpPlayer.Listener() {
-              public void onInfo(RtpPlayer.Info event, String detail) {
+            new MiracastPlayer.Listener() {
+              public void onInfo(MiracastPlayer.Info event, String detail) {
                 status.post(() -> status.setText(event + " " + detail));
               }
 

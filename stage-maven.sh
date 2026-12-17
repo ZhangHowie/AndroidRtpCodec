@@ -4,10 +4,13 @@ set -euo pipefail
 repo=${1:?Usage: stage-maven.sh REPO VERSION}
 version=$(cat VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
-for artifact in rtp-core rtp-android rtp-ffmpeg; do
+for artifact in rtp-core rtp-android rtp-ffmpeg rtp-miracast; do
 dependency=""
 if [[ $artifact != rtp-core ]]; then
   dependency="<dependencies><dependency><groupId>io.github.zhanghowie</groupId><artifactId>rtp-core</artifactId><version>$version</version><type>aar</type></dependency></dependencies>"
+fi
+if [[ $artifact == rtp-miracast ]]; then
+  dependency="${dependency%</dependencies>}<dependency><groupId>androidx.media3</groupId><artifactId>media3-exoplayer</artifactId><version>1.5.1</version><type>aar</type></dependency></dependencies>"
 fi
 base="$repo/io/github/zhanghowie/$artifact"
 mkdir -p "$base"
