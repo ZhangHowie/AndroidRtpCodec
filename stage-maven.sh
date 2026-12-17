@@ -2,7 +2,7 @@
 # Stage a new fixed version in a checkout of the maven branch.
 set -euo pipefail
 repo=${1:?Usage: stage-maven.sh REPO VERSION}
-version=${2:?Missing version}
+version=$(cat VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 for artifact in rtp-core rtp-android rtp-ffmpeg; do
 dependency=""

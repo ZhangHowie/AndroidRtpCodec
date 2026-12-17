@@ -1,1 +1,5 @@
 /build/
+/android-test/.gradle/
+/android-test/build/
+/android-test/local.properties
+/android-test/.idea/

@@ -1,0 +1,36 @@
+name: Android app playback
+on:
+  push:
+    branches: [main]
+    paths: ['android-test/**', 'VERSION', '.github/workflows/device.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  playback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle -p android-test assembleDebug assembleDebugAndroidTest
+      - name: Allow emulator acceleration
+        run: sudo chmod 666 /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: gradle -p android-test connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-test
+          path: |
+            android-test/build/reports/androidTests/
+            android-test/build/outputs/apk/debug/*.apk

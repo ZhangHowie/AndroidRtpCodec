@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' version '8.7.3' }
+def previewVersion = file('../VERSION').text.trim()
+android {
+    namespace 'test.rtp'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'test.rtp.preview'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName previewVersion
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+dependencies {
+    implementation "io.github.zhanghowie:rtp-android:$previewVersion"
+    implementation "io.github.zhanghowie:rtp-ffmpeg:$previewVersion"
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:core:1.6.1'
+}
