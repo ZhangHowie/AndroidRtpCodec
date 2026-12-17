@@ -1,0 +1,21 @@
+name: RTP tests
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  roundtrip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg python3-pil
+      - run: tests/test.sh
+      - run: |
+          export ANDROID_JAR=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          test -f "$ANDROID_JAR"
+          ./build.sh
+          java -jar build/rtp-tool.jar pack H264 build/input.H264 build/frame.rtp
+          java -jar build/rtp-tool.jar unpack H264 build/frame.rtp build/frame.h264
