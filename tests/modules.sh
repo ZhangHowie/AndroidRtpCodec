@@ -18,5 +18,6 @@ if command -v javac >/dev/null; then
 else
   compiler=(java com.sun.tools.javac.Main -source 8 -target 8 -Xlint:-options)
 fi
-"${compiler[@]}" -cp "$dir/rtp-core.jar:$dir/rtp-android.jar:$dir/rtp-ffmpeg.jar:$ANDROID_JAR" -d "$dir" examples/Playback.java tests/NativeTest.java
+"${compiler[@]}" -cp "$dir/rtp-core.jar:$dir/rtp-android.jar:$dir/rtp-ffmpeg.jar:$ANDROID_JAR" -d "$dir" examples/Playback.java tests/NativeTest.java tests/UdpTest.java
 LD_LIBRARY_PATH="$PWD/build/native/host/install/lib" java -Xcheck:jni -cp "$dir:$dir/rtp-core.jar:$dir/rtp-android.jar:$dir/rtp-ffmpeg.jar:$ANDROID_JAR" NativeTest
+LD_LIBRARY_PATH="$PWD/build/native/host/install/lib" java -Xcheck:jni -cp "$dir:$dir/rtp-core.jar:$dir/rtp-android.jar:$dir/rtp-ffmpeg.jar:$ANDROID_JAR" UdpTest

@@ -18,6 +18,7 @@ jobs:
           test -f "$ANDROID_JAR"
           ./build.sh
           tests/aar.sh
+          tests/auto.sh
           java -jar build/rtp-tool.jar pack H264 build/input.H264 build/frame.rtp
           java -jar build/rtp-tool.jar unpack H264 build/frame.rtp build/frame.h264
       - name: Test FFmpeg JNI on Linux
