@@ -1,0 +1,94 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "io.github.zhanghowie",
+    "module": "rtp-miracast",
+    "version": "0.0.3",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "8.9"
+    }
+  },
+  "variants": [
+    {
+      "name": "releaseVariantReleaseApiPublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-api"
+      },
+      "files": [
+        {
+          "name": "rtp-miracast-0.0.3.aar",
+          "url": "rtp-miracast-0.0.3.aar",
+          "size": 25902,
+          "sha512": "31f00bf992faf6d3d597033362159a811be5e6a2d438f3ba073b0042c85942850870496727c2be0c4572ed138d2c2af68e011efb1e69e21b58f2df1d33f58df6",
+          "sha256": "47fc903393d868ebbb697374060e5a14ee33141c34b1e379f050a450783693a7",
+          "sha1": "60f211e7843748e4a3a379cf9dcab9c076d96916",
+          "md5": "2a992796bf95c40a99f20c67d73b7bdc"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseRuntimePublication",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.libraryelements": "aar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "io.github.zhanghowie",
+          "module": "rtp-core",
+          "version": {
+            "requires": "0.0.3"
+          }
+        },
+        {
+          "group": "androidx.media3",
+          "module": "media3-exoplayer",
+          "version": {
+            "requires": "1.5.1"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "rtp-miracast-0.0.3.aar",
+          "url": "rtp-miracast-0.0.3.aar",
+          "size": 25902,
+          "sha512": "31f00bf992faf6d3d597033362159a811be5e6a2d438f3ba073b0042c85942850870496727c2be0c4572ed138d2c2af68e011efb1e69e21b58f2df1d33f58df6",
+          "sha256": "47fc903393d868ebbb697374060e5a14ee33141c34b1e379f050a450783693a7",
+          "sha1": "60f211e7843748e4a3a379cf9dcab9c076d96916",
+          "md5": "2a992796bf95c40a99f20c67d73b7bdc"
+        }
+      ]
+    },
+    {
+      "name": "releaseVariantReleaseSourcePublication",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "rtp-miracast-0.0.3-sources.jar",
+          "url": "rtp-miracast-0.0.3-sources.jar",
+          "size": 12987,
+          "sha512": "d044ba629f30e2ac5b00fbe0f378c73b18ccc6d16eee176b8775d1d363b824e4ba6f6c0723a3226a02e3519723e32960621bbb4a7cfaf4291204ec0b5f23ce90",
+          "sha256": "d1a4c454939f289e71d894cc7752933fc0478f51b967fa62f0711b5626a78343",
+          "sha1": "1951242b1fb505843f963cae8cfd9675ee1bdd6f",
+          "md5": "2d026c89a62996e5bf36d2b8c7b620ab"
+        }
+      ]
+    }
+  ]
+}
