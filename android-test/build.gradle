@@ -18,8 +18,12 @@ android {
 }
 dependencies {
     implementation "io.github.zhanghowie:rtp-miracast:$previewVersion"
-    androidTestImplementation "io.github.zhanghowie:rtp-android:$previewVersion"
-    androidTestImplementation "io.github.zhanghowie:rtp-ffmpeg:$previewVersion"
+    // 完整设备测试需要将 FFmpeg 原生库放在被测 APK 中。
+    // CI 另用 -PmiracastOnly 验证只声明一个 Maven 坐标的应用。
+    if (!providers.gradleProperty('miracastOnly').isPresent()) {
+        implementation "io.github.zhanghowie:rtp-android:$previewVersion"
+        implementation "io.github.zhanghowie:rtp-ffmpeg:$previewVersion"
+    }
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     androidTestImplementation 'androidx.test:core:1.6.1'

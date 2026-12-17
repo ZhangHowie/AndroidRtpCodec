@@ -26,7 +26,7 @@ jobs:
           echo "ORG_GRADLE_PROJECT_miracastRepo=$PWD/rtp-miracast/build/repo" >> "$GITHUB_ENV"
       - name: Check transitive runtime dependencies and build the consumer
         run: |
-          gradle -p android-test dependencyInsight --dependency media3-exoplayer --configuration debugRuntimeClasspath
+          gradle -p android-test -PmiracastOnly assembleDebug dependencyInsight --dependency media3-exoplayer --configuration debugRuntimeClasspath
           gradle -p android-test assembleDebug assembleDebugAndroidTest
       - name: Allow emulator acceleration
         run: sudo chmod 666 /dev/kvm
